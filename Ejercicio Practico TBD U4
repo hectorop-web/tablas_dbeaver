@@ -1,0 +1,51 @@
+CREATE OR REPLACE PROCEDURE ferreteria.registrar_venta(
+    IN p_producto_id INT,
+    IN p_cantidad INT
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_precio NUMERIC(10,2);
+    v_stock INT;
+    v_total NUMERIC(10,2);
+BEGIN
+    -- Validar la cantidad
+    IF p_cantidad IS NULL OR p_cantidad <= 0 THEN
+        RAISE EXCEPTION 'La cantidad debe ser mayor a cero';
+    END IF;
+
+    -- Consultar producto y bloquear su registro
+    SELECT precio, stock
+    INTO v_precio, v_stock
+    FROM ferreteria.productos
+    WHERE id = p_producto_id
+    FOR UPDATE;
+
+    -- Validar que exista el producto
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'El producto no existe';
+    END IF;
+
+    -- Validar disponibilidad de inventario
+    IF v_stock < p_cantidad THEN
+        RAISE EXCEPTION 'Inventario insuficiente. stock disponible: %', v_stock;
+    END IF;
+
+    -- Calcular el total de la venta
+    v_total := v_precio * p_cantidad;
+
+    -- Registrar la venta
+    INSERT INTO ferreteria.ventas
+        (producto_id, cantidad, fecha, total)
+    VALUES
+        (p_producto_id, p_cantidad, CURRENT_DATE, v_total);
+
+    -- Actualizar el inventario
+    UPDATE ferreteria.productos
+    SET stock = stock - p_cantidad
+    WHERE id = p_producto_id;
+
+    RAISE NOTICE 'Venta registrada correctamente. total: %', v_total;
+
+END;
+$$;
